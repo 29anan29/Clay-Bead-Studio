@@ -61,36 +61,28 @@ jobs:
             -dname "CN=Bean Studio, OU=Bean, O=Bean, L=, S=, C=CN"
 
       # 把签名配置注入 build.gradle（CI 临时修改，不污染仓库）
+      # 在 defaultConfig 后追加 signingConfigs，并在 release 块内加 signingConfig
       - name: Inject signing config
         run: |
           PASS="${{ secrets.ANDROID_KEYSTORE_PASS || 'beanstudio' }}"
           KEYPASS="${{ secrets.ANDROID_KEY_PASS || 'beanstudio' }}"
           python3 - <<'PY'
-          import os, re
           p = "android/app/build.gradle"
           s = open(p).read()
           if "beanSigning" in s:
               raise SystemExit(0)
-          cfg = '''
-          android {
-              signingConfigs {
-                  beanSigning {
-                      storeFile file("release-key.jks")
-                      storePassword System.getenv("KSTORE_PASS")
-                      keyAlias "beanstudio"
-                      keyPassword System.getenv("KKEY_PASS")
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.beanSigning
-                      minifyEnabled false
-                  }
-              }
-          }
-          '''
-          # 找到第一个 "android {" 并替换为带签名的块
-          s = s.replace("android {", cfg, 1)
+          # 1) 在 defaultConfig 闭包结束后插入 signingConfigs
+          s = s.replace(
+              "    }\n    buildTypes {",
+              "    }\n    signingConfigs {\n        beanSigning {\n            storeFile file(\"release-key.jks\")\n            storePassword System.getenv(\"KSTORE_PASS\")\n            keyAlias \"beanstudio\"\n            keyPassword System.getenv(\"KKEY_PASS\")\n        }\n    }\n    buildTypes {",
+              1,
+          )
+          # 2) 在 release 块内 minifyEnabled 前加 signingConfig
+          s = s.replace(
+              "        release {\n            minifyEnabled false",
+              "        release {\n            signingConfig signingConfigs.beanSigning\n            minifyEnabled false",
+              1,
+          )
           open(p, "w").write(s)
           PY
           echo "KSTORE_PASS=$PASS" >> "$GITHUB_ENV"
