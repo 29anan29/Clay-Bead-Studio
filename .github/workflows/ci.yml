@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  # ---------------------------------------------------------------
+  # Web / TypeScript build (Linux)
+  # ---------------------------------------------------------------
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build          # tsc --noEmit && vite build
+      - run: npx cap sync           # copy web assets into android/ & ios/
+
+  # ---------------------------------------------------------------
+  # iOS build verification (macOS)
+  # 验证 Capacitor iOS 工程可成功编译。
+  # 注意：此步骤仅做 CI 编译校验，不签名、不产出可上架 IPA
+  #      （签名需 Apple 开发者证书与 provisioning profile）。
+  # ---------------------------------------------------------------
+  ios:
+    name: iOS build (verify)
+    runs-on: macos-14
+    needs: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Install CocoaPods deps
+        run: |
+          cd ios/App
+          pod install --verbose
+      - name: Build iOS app (no signing)
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build

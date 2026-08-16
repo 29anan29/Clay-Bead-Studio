@@ -1,0 +1,400 @@
+/* ============================================================
+   Clay Bead Studio · Clay Design System
+   Warm Cream 背景 / Oat Border / 硬阴影 / Roobert 字体
+   ============================================================ */
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  font-family: var(--clay-font);
+  color: var(--clay-text);
+  background: var(--clay-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font-family: inherit; cursor: pointer; border: none; background: none; }
+input { font-family: inherit; }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--clay-bg);
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--clay-border);
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+.topbar__right { display: flex; align-items: center; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand__zh, .brand__en {
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  font-family: var(--clay-font-display);
+  font-weight: 800;
+  font-size: 22px;
+  border-radius: var(--clay-radius);
+  background: var(--clay-surface);
+  box-shadow: var(--clay-shadow);
+  color: var(--clay-accent);
+}
+.brand__text { display: flex; flex-direction: column; }
+.brand__eyebrow {
+  font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--clay-text-muted);
+}
+.brand__title {
+  margin: 0; font-family: var(--clay-font-display);
+  font-size: 20px; font-weight: 800; letter-spacing: -.01em;
+}
+.lang-switch {
+  display: flex; gap: 4px; padding: 4px;
+  background: var(--clay-surface-sunken);
+  border-radius: var(--clay-radius);
+  box-shadow: var(--clay-shadow-inset);
+}
+.lang-btn {
+  padding: 6px 12px; border-radius: var(--clay-radius-sm);
+  font-size: 13px; font-weight: 600; color: var(--clay-text-muted);
+}
+.lang-btn--active {
+  background: var(--clay-surface); color: var(--clay-accent);
+  box-shadow: var(--clay-shadow-soft);
+}
+
+/* ---------- 三栏布局 ---------- */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 252px 1fr 224px;
+  gap: 16px;
+  padding: 16px;
+  min-height: 0;
+}
+.sidebar { min-height: 0; overflow-y: auto; position: relative; }
+.sidebar--left { display: flex; flex-direction: column; }
+.sidebar--right { display: flex; flex-direction: column; gap: 16px; }
+
+/* 侧栏折叠切换按钮 */
+.sidebar__toggle {
+  position: absolute; top: 12px; z-index: 5;
+  width: 24px; height: 32px;
+  display: grid; place-items: center;
+  font-size: 18px; font-weight: 700; line-height: 1;
+  color: var(--clay-text-muted);
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  box-shadow: var(--clay-shadow-soft);
+  border-radius: var(--clay-radius-sm);
+}
+.sidebar--left .sidebar__toggle { right: -10px; }
+.sidebar--right .sidebar__toggle, .sidebar__toggle--right { left: -10px; }
+.sidebar__toggle:hover { color: var(--clay-accent); }
+
+/* 折叠态：仅留按钮窄条 */
+.sidebar--collapsed {
+  overflow: visible;
+  padding: 0;
+}
+.sidebar--left.sidebar--collapsed { width: 0; min-width: 0; }
+.sidebar--right.sidebar--collapsed { width: 0; min-width: 0; }
+.layout:has(.sidebar--left.sidebar--collapsed) { grid-template-columns: 0 1fr 224px; }
+.layout:has(.sidebar--right.sidebar--collapsed) { grid-template-columns: 252px 1fr 0; }
+.layout:has(.sidebar--left.sidebar--collapsed):has(.sidebar--right.sidebar--collapsed) { grid-template-columns: 0 1fr 0; }
+
+/* ---------- 画布 ---------- */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  border-radius: var(--clay-radius-lg);
+  box-shadow: var(--clay-shadow);
+  overflow: hidden;
+  min-width: 0;
+}
+.canvas-wrap { flex: 1; position: relative; min-height: 0; }
+.bead-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+/* 画布浮动工具条 */
+.canvas-toolbar {
+  position: absolute; top: 14px; left: 14px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px; border-radius: var(--clay-radius);
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  box-shadow: var(--clay-shadow-soft);
+  flex-wrap: wrap;
+}
+.canvas-toolbar__divider { width: 1px; height: 22px; background: var(--clay-border); margin: 0 2px; }
+
+.tool-btn {
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: var(--clay-radius-sm);
+  background: var(--clay-surface);
+  color: var(--clay-text);
+  box-shadow: var(--clay-shadow-soft);
+  transition: transform .1s ease, color .12s ease, background .12s ease;
+}
+.tool-btn:hover { color: var(--clay-accent); }
+.tool-btn:active { transform: rotate(8deg) scale(.94); }
+.tool-btn--active {
+  color: #fff; background: var(--clay-accent);
+  box-shadow: var(--clay-shadow-inset);
+}
+
+/* 空状态 */
+.empty-hint {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none;
+}
+.empty-hint__title { margin: 0; font-size: 17px; font-weight: 700; color: var(--clay-text); }
+.empty-hint__sub { margin: 6px 0 0; font-size: 13px; color: var(--clay-text-muted); }
+
+.stage__footer {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-top: 1px solid var(--clay-border);
+  background: var(--clay-surface);
+}
+.bead-count { font-family: var(--clay-font-mono); font-size: 13px; color: var(--clay-accent); font-weight: 700; }
+.hints { font-size: 12px; color: var(--clay-text-muted); }
+
+/* ---------- 调色板 ---------- */
+.palette {
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  border-radius: var(--clay-radius-lg);
+  box-shadow: var(--clay-shadow);
+  padding: 16px;
+}
+.palette__title-row { margin-bottom: 12px; }
+.palette__title {
+  margin: 0; font-family: var(--clay-font-display);
+  font-size: 16px; font-weight: 800;
+}
+.palette__grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+}
+.swatch {
+  aspect-ratio: 1;
+  border-radius: var(--clay-radius-sm);
+  box-shadow: var(--clay-shadow-soft);
+  display: grid; place-items: center;
+  transition: transform .1s ease, box-shadow .12s ease;
+  position: relative;
+}
+.swatch:active { transform: scale(.92); }
+.swatch__check { font-size: 14px; opacity: 0; transition: opacity .12s ease; }
+.swatch--active {
+  box-shadow: 0 0 0 3px var(--clay-accent), var(--clay-shadow-soft);
+}
+.swatch--active .swatch__check { opacity: 1; }
+
+.palette__add { display: flex; gap: 8px; margin-top: 14px; }
+.palette__input {
+  flex: 1; padding: 9px 12px;
+  border-radius: var(--clay-radius-sm);
+  border: 1px solid var(--clay-border);
+  background: var(--clay-surface-sunken);
+  font-family: var(--clay-font-mono); font-size: 13px;
+  color: var(--clay-text); outline: none;
+  box-shadow: var(--clay-shadow-inset);
+}
+.palette__input--error { border-color: var(--clay-accent); }
+.palette__add-btn {
+  padding: 9px 16px; border-radius: var(--clay-radius-sm);
+  background: var(--clay-surface); color: var(--clay-text);
+  font-weight: 700; box-shadow: var(--clay-shadow-soft);
+}
+.palette__add-btn:hover { color: var(--clay-accent); }
+.palette__error { margin: 8px 0 0; font-size: 12px; color: var(--clay-accent); }
+
+/* ---------- 设置 ---------- */
+.settings {
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  border-radius: var(--clay-radius-lg);
+  box-shadow: var(--clay-shadow);
+  padding: 16px;
+}
+.settings__title {
+  margin: 0 0 14px; font-family: var(--clay-font-display);
+  font-size: 16px; font-weight: 800;
+}
+.settings__row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.settings__label { font-size: 14px; color: var(--clay-text); }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper__btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--clay-surface); color: var(--clay-text);
+  box-shadow: var(--clay-shadow-soft); font-size: 18px; font-weight: 700;
+  display: grid; place-items: center;
+}
+.stepper__btn:hover { color: var(--clay-accent); }
+.stepper__val { font-family: var(--clay-font-mono); font-weight: 700; min-width: 28px; text-align: center; }
+.settings__hint { font-size: 12px; color: var(--clay-text-muted); margin: 4px 0 14px; line-height: 1.5; }
+.settings__actions { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 11px 16px; border-radius: var(--clay-radius-sm);
+  font-weight: 700; font-size: 14px; transition: transform .1s ease, color .12s ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn--accent { background: var(--clay-accent); color: #fff; box-shadow: var(--clay-shadow-soft); }
+.btn--accent:hover { background: var(--clay-accent-hover); }
+.btn--ghost { background: var(--clay-surface); color: var(--clay-text); box-shadow: var(--clay-shadow-soft); }
+.btn--ghost:hover { color: var(--clay-accent); }
+.btn--full { width: 100%; }
+
+/* ---------- 导出卡 ---------- */
+.export-card {
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  border-radius: var(--clay-radius-lg);
+  box-shadow: var(--clay-shadow);
+  padding: 16px;
+}
+.export-card__title { margin: 0 0 12px; font-family: var(--clay-font-display); font-size: 16px; font-weight: 800; }
+.export-card__btns { display: flex; flex-direction: column; gap: 8px; }
+.bg-options { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.bg-options__label { font-size: 12px; color: var(--clay-text-muted); width: 100%; }
+.bg-chip {
+  padding: 7px 12px; border-radius: var(--clay-radius-sm);
+  background: var(--clay-surface); color: var(--clay-text);
+  font-size: 13px; font-weight: 600; box-shadow: var(--clay-shadow-soft);
+}
+.bg-chip:hover { color: var(--clay-accent); }
+.bg-chip--custom { width: 38px; padding: 2px; }
+.export-card__hint { font-size: 12px; color: var(--clay-text-muted); margin: 12px 0; line-height: 1.5; }
+.autosave { font-size: 11px; color: var(--clay-text-muted); text-align: center; margin: auto 0 0; }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
+  background: var(--clay-text); color: #fff;
+  padding: 10px 18px; border-radius: 20px; font-size: 13px;
+  box-shadow: var(--clay-shadow); z-index: 100;
+}
+
+/* ============================================================
+   移动端专属元素：桌面端默认隐藏
+   ============================================================ */
+.mobile-tabs { display: none; }
+.mobile-drawer { display: none; }
+.mobile-scrim { display: none; }
+
+/* ============================================================
+   移动端响应式适配（保持 Clay 视觉，画布全屏 + 底部抽屉）
+   ============================================================ */
+@media (max-width: 860px) {
+  /* 桌面三栏在移动端隐藏，改用底部抽屉承载面板 */
+  .sidebar--left, .sidebar--right { display: none; }
+  .layout:has(.sidebar--left.sidebar--collapsed) { grid-template-columns: 1fr; }
+  .layout:has(.sidebar--right.sidebar--collapsed) { grid-template-columns: 1fr; }
+  .layout:has(.sidebar--left.sidebar--collapsed):has(.sidebar--right.sidebar--collapsed) { grid-template-columns: 1fr; }
+
+  .layout {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 10px;
+    padding-bottom: 10px;
+  }
+  .stage {
+    order: 1;
+    min-height: 0;
+    height: 100%;
+    /* 为底部 tab 条预留空间 */
+    margin-bottom: 56px;
+  }
+  /* 画布工具条：右上角紧凑两行，避免遮挡绘制区 */
+  .canvas-toolbar {
+    top: 10px;
+    left: auto;
+    right: 10px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    max-height: calc(100% - 20px);
+    overflow-y: auto;
+  }
+  .canvas-toolbar .tool-btn { width: 40px; height: 40px; }
+  .canvas-toolbar__divider { width: 22px; height: 1px; margin: 2px 0; }
+
+  .topbar { padding: 12px 16px; }
+  .brand__title { font-size: 18px; }
+  .brand__eyebrow { display: none; }
+
+  /* 移动端 tab 切换入口 */
+  .mobile-tabs { display: flex; gap: 4px; }
+  .mobile-tab {
+    padding: 8px 14px; border-radius: var(--clay-radius-sm);
+    font-size: 13px; font-weight: 700; color: var(--clay-text-muted);
+    background: var(--clay-surface-sunken); box-shadow: var(--clay-shadow-inset);
+  }
+  .mobile-tab--active { background: var(--clay-surface); color: var(--clay-accent); box-shadow: var(--clay-shadow-soft); }
+
+  /* 底部抽屉 */
+  .mobile-scrim {
+    position: fixed; inset: 0; background: rgba(48,43,37,.32);
+    z-index: 40; animation: scrim-in .18s ease;
+  }
+  @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .mobile-drawer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    z-index: 50;
+    background: var(--clay-bg);
+    border-top-left-radius: var(--clay-radius-lg);
+    border-top-right-radius: var(--clay-radius-lg);
+    box-shadow: 0 -6px 24px rgba(120,90,60,.18);
+    transform: translateY(100%);
+    transition: transform .26s cubic-bezier(.22,.61,.36,1);
+    padding-bottom: env(safe-area-inset-bottom);
+    max-height: 72vh;
+    display: flex; flex-direction: column;
+  }
+  .mobile-drawer--open { transform: translateY(0); }
+  .mobile-drawer__handle {
+    width: 44px; height: 5px; border-radius: 99px;
+    background: var(--clay-border); margin: 10px auto 6px; flex: none;
+  }
+  .mobile-drawer__body {
+    overflow-y: auto; padding: 4px 16px 18px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .mobile-drawer__body .palette,
+  .mobile-drawer__body .settings,
+  .mobile-drawer__body .export-card {
+    box-shadow: none; border: none; padding: 0;
+    background: transparent;
+  }
+  .palette__grid { grid-template-columns: repeat(8, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .palette__grid { grid-template-columns: repeat(6, 1fr); }
+  .stage__footer { flex-direction: column; gap: 4px; align-items: flex-start; }
+  .tool-btn { width: 38px; height: 38px; }
+}
+
+/* 折叠屏 / 小高度时进一步压缩工具条字号 */
+@media (max-height: 560px) and (max-width: 860px) {
+  .canvas-toolbar .tool-btn { width: 34px; height: 34px; }
+  .stage { margin-bottom: 50px; }
+}
