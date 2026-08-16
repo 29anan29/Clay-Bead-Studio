@@ -106,7 +106,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
-          gh release upload "$TAG" "$APK" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --title "$TAG" --notes "自动构建的签名 Android APK（可侧载安装）" --latest
+          fi
 
   # ---------------------------------------------------------------
   # iOS 签名构建（需提供 Apple 开发者密钥到 GitHub Secrets）
@@ -169,4 +173,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           IPA=$(ls ios/App/build/ipa/*.ipa | head -n1)
-          gh release upload "$TAG" "$IPA" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" --title "$TAG" --notes "自动构建的签名 iOS IPA" --latest
+          fi
