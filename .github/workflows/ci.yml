@@ -121,7 +121,9 @@ jobs:
     name: iOS signed IPA
     runs-on: macos-14
     needs: web
-    if: ${{ secrets.IOS_CERTIFICATE_P12 != '' }}
+    # 默认禁用：提供以下 GitHub Secrets 后改为 `if: true` 即可产出签名 IPA：
+    #   IOS_CERTIFICATE_P12 / IOS_CERT_PASSWORD / IOS_PROVISIONING / IOS_TEAM_ID
+    if: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
