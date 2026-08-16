@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [main, master]
 
+# 写权限用于上传 Release 附件
+permissions:
+  contents: write
+
 jobs:
   # ---------------------------------------------------------------
   # Web / TypeScript build (Linux)
@@ -25,15 +29,107 @@ jobs:
       - run: npx cap sync           # copy web assets into android/ & ios/
 
   # ---------------------------------------------------------------
-  # iOS build verification (macOS)
-  # 验证 Capacitor iOS 工程可成功编译。
-  # 注意：此步骤仅做 CI 编译校验，不签名、不产出可上架 IPA
-  #      （签名需 Apple 开发者证书与 provisioning profile）。
+  # Android：生成 keystore 并签名产出可侧载 APK
+  # ---------------------------------------------------------------
+  android:
+    name: Android signed APK
+    runs-on: ubuntu-latest
+    needs: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+
+      # 生成自签名发布密钥（仅用于侧载安装；上架 Play 需替换为官方上传密钥）
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair \
+            -v -keystore android/app/release-key.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias beanstudio \
+            -storepass "${{ secrets.ANDROID_KEYSTORE_PASS || 'beanstudio' }}" \
+            -keypass "${{ secrets.ANDROID_KEY_PASS || 'beanstudio' }}" \
+            -dname "CN=Bean Studio, OU=Bean, O=Bean, L=, S=, C=CN"
+
+      # 把签名配置注入 build.gradle（CI 临时修改，不污染仓库）
+      - name: Inject signing config
+        run: |
+          PASS="${{ secrets.ANDROID_KEYSTORE_PASS || 'beanstudio' }}"
+          KEYPASS="${{ secrets.ANDROID_KEY_PASS || 'beanstudio' }}"
+          python3 - <<'PY'
+          import os, re
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          if "beanSigning" in s:
+              raise SystemExit(0)
+          cfg = '''
+          android {
+              signingConfigs {
+                  beanSigning {
+                      storeFile file("release-key.jks")
+                      storePassword System.getenv("KSTORE_PASS")
+                      keyAlias "beanstudio"
+                      keyPassword System.getenv("KKEY_PASS")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.beanSigning
+                      minifyEnabled false
+                  }
+              }
+          }
+          '''
+          # 找到第一个 "android {" 并替换为带签名的块
+          s = s.replace("android {", cfg, 1)
+          open(p, "w").write(s)
+          PY
+          echo "KSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+          echo "KKEY_PASS=$KEYPASS" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/release/*.apk
+
+      # 仅在打 tag 时把 APK 挂到 Release
+      - name: Attach APK to Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          gh release upload "$TAG" "$APK" --clobber
+
+  # ---------------------------------------------------------------
+  # iOS 签名构建（需提供 Apple 开发者密钥到 GitHub Secrets）
+  # 当前无密钥时此 job 会跳过/失败，不阻塞 Android 交付。
+  # 提供以下 Secrets 后即可自动产出签名 IPA：
+  #   IOS_CERTIFICATE_P12  - base64 编码的发布/开发证书 .p12
+  #   IOS_CERT_PASSWORD    - .p12 密码
+  #   IOS_PROVISIONING     - base64 编码的 .mobileprovision
+  #   IOS_TEAM_ID          - Apple Team ID
   # ---------------------------------------------------------------
   ios:
-    name: iOS build (verify)
+    name: iOS signed IPA
     runs-on: macos-14
     needs: web
+    if: ${{ secrets.IOS_CERTIFICATE_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,17 +140,39 @@ jobs:
       - run: npm run build
       - run: npx cap sync ios
       - name: Install CocoaPods deps
+        run: cd ios/App && pod install
+
+      - name: Import signing certificate
+        run: |
+          echo "${{ secrets.IOS_CERTIFICATE_P12 }}" | base64 --decode > cert.p12
+          security create-keychain -p "" build.keychain
+          security import cert.p12 -k build.keychain -P "${{ secrets.IOS_CERT_PASSWORD }}" -T /usr/bin/codesign
+          security list-keychains -s build.keychain
+          security unlock-keychain -p "" build.keychain
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "${{ secrets.IOS_PROVISIONING }}" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+
+      - name: Build & export signed IPA
         run: |
           cd ios/App
-          pod install --verbose
-      - name: Build iOS app (no signing)
-        run: |
-          cd ios/App
+          sed -i '' "s/__TEAM_ID__/${{ secrets.IOS_TEAM_ID }}/" exportOptions.plist
           xcodebuild \
-            -workspace App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            build
+            -workspace App.xcworkspace -scheme App \
+            -configuration Release -sdk iphoneos \
+            -archivePath build/App.xcarchive \
+            ARCHIVE=YES
+          xcodebuild -exportArchive \
+            -archivePath build/App.xcarchive \
+            -exportOptionsPlist exportOptions.plist \
+            -exportPath build/ipa
+        env:
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+
+      - name: Attach IPA to Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          IPA=$(ls ios/App/build/ipa/*.ipa | head -n1)
+          gh release upload "$TAG" "$IPA" --clobber
