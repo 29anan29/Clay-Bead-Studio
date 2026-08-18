@@ -13,8 +13,7 @@ interface CanvasStageProps {
   view: View;
   placed: Map<string, number>;
   onViewChange: (v: View) => void;
-  onPaint: (x: number, y: number, erase: boolean) => void;
-  onHover: (p: { x: number; y: number } | null) => void;
+  onCommit: (next: BeadGrid) => void;
   onActivity: () => void;
 }
 
@@ -33,8 +32,7 @@ export default function CanvasStage({
   view,
   placed,
   onViewChange,
-  onPaint,
-  onHover,
+  onCommit,
   onActivity,
 }: CanvasStageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -53,15 +51,36 @@ export default function CanvasStage({
   const toolRef = useRef(tool);
   toolRef.current = tool;
 
-  // ---- 渲染 ----
+  // 内部 hover（避免高频回传 App 触发整树重渲染）
+  const hoverRef = useRef<{ x: number; y: number } | null>(null);
+  // 即时重绘入口：手势/滚轮期间直接调用，不经过 React state
+  const renderRef = useRef<() => void>(() => {});
+  const commitTimer = useRef<number | null>(null);
+
+  // 落子内部化：本地 grid 暂存，绘画期间直接改本地并即时重绘，松手才批量提交
+  const gridRef = useRef<BeadGrid>(grid);
+  const syncedGrid = useRef<BeadGrid>(grid);
+  const selectedIdxRef = useRef(selectedIdx);
+  selectedIdxRef.current = selectedIdx;
+  // 仅在真正落子时才批量提交，避免平移/缩放产生无效撤销项
+  const dirty = useRef(false);
+
+  // ---- 渲染（按需重绘，不再无限 RAF）----
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
 
     const render = (): void => {
-      drawCanvas(canvas, { grid, gridW, gridH, palette, selectedIdx, tool }, viewRef.current, placed);
+      const v: View = { ...viewRef.current, hover: hoverRef.current };
+      drawCanvas(canvas, { grid: gridRef.current, gridW, gridH, palette, selectedIdx, tool }, v, placed);
     };
+    // 仅在 App 提交新 grid 时同步本地副本（绘画期间不覆盖未提交改动）
+    if (syncedGrid.current !== grid) {
+      gridRef.current = grid;
+      syncedGrid.current = grid;
+    }
+    renderRef.current = render;
 
     const resize = (): void => {
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -76,14 +95,8 @@ export default function CanvasStage({
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
 
-    const raf = requestAnimationFrame(function loop() {
-      render();
-      requestAnimationFrame(loop);
-    });
-
     return () => {
       ro.disconnect();
-      cancelAnimationFrame(raf);
     };
   }, [grid, gridW, gridH, palette, selectedIdx, tool, view, placed]);
 
@@ -97,10 +110,14 @@ export default function CanvasStage({
     return { x: Math.floor(x), y: Math.floor(y) };
   };
 
-  const paintAt = (cx: number, cy: number): void => {
+  const paintAt = (cx: number, cy: number, forceErase = false): void => {
     if (cx < 0 || cy < 0 || cx >= gridW || cy >= gridH) return;
-    const erase = toolRef.current === 'eraser';
-    onPaint(cx, cy, erase);
+    const erase = forceErase || toolRef.current === 'eraser';
+    const key = `${cx},${cy}`;
+    if (erase) gridRef.current.delete(key);
+    else gridRef.current.set(key, selectedIdxRef.current);
+    dirty.current = true;
+    renderRef.current();
   };
 
   // ---- 指针事件 ----
@@ -156,18 +173,21 @@ export default function CanvasStage({
       const k = zoom / viewRef.current.zoom;
       const panX = px - k * (px - viewRef.current.pan.x);
       const panY = py - k * (py - viewRef.current.pan.y);
-      onViewChange({ zoom, pan: { x: panX, y: panY }, hover: null });
+      // 内部即时重绘，避免高频回传 App 引发整树重渲染
+      viewRef.current = { zoom, pan: { x: panX, y: panY }, hover: null };
+      renderRef.current();
       return;
     }
 
     if (panning.current && panStart.current) {
       const dx = e.clientX - panStart.current.x;
       const dy = e.clientY - panStart.current.y;
-      onViewChange({
+      viewRef.current = {
         zoom: viewRef.current.zoom,
         pan: { x: panStart.current.panX + dx, y: panStart.current.panY + dy },
         hover: null,
-      });
+      };
+      renderRef.current();
       return;
     }
 
@@ -182,7 +202,8 @@ export default function CanvasStage({
       onActivity();
     } else if (toolRef.current !== 'pan' && !spaceDown.current) {
       const c = toCell(e.clientX, e.clientY);
-      onHover(c);
+      hoverRef.current = c;
+      renderRef.current();
     }
   };
 
@@ -193,7 +214,15 @@ export default function CanvasStage({
       painting.current = false;
       panning.current = false;
       lastCell.current = null;
-      onHover(null);
+      hoverRef.current = null;
+      // 仅在真正落子后才批量提交，避免平移/缩放产生无效撤销项
+      if (dirty.current) {
+        onCommit(new Map(gridRef.current));
+        dirty.current = false;
+      }
+      renderRef.current();
+      // 手势结束才回传最终 view，避免高频 setState 拖垮整树
+      onViewChange(viewRef.current);
     }
   };
 
@@ -211,7 +240,11 @@ export default function CanvasStage({
       const k = zoom / viewRef.current.zoom;
       const panX = px - k * (px - viewRef.current.pan.x);
       const panY = py - k * (py - viewRef.current.pan.y);
-      onViewChange({ zoom, pan: { x: panX, y: panY }, hover: null });
+      viewRef.current = { zoom, pan: { x: panX, y: panY }, hover: null };
+      renderRef.current();
+      // 防抖回传，避免每次 wheel tick 触发整树重渲染
+      if (commitTimer.current) window.clearTimeout(commitTimer.current);
+      commitTimer.current = window.setTimeout(() => onViewChange(viewRef.current), 180);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
@@ -245,7 +278,8 @@ export default function CanvasStage({
         onContextMenu={(e) => {
           e.preventDefault();
           const c = toCell(e.clientX, e.clientY);
-          onPaint(c.x, c.y, true);
+          paintAt(c.x, c.y, true);
+          onCommit(new Map(gridRef.current));
           onActivity();
         }}
         style={{ touchAction: 'none', cursor: tool === 'pan' ? 'grab' : 'crosshair' }}

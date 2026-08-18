@@ -103,22 +103,6 @@ export default function App() {
     }
   }, [grid]);
 
-  const paint = useCallback(
-    (x: number, y: number, erase: boolean): void => {
-      const key = `${x},${y}`;
-      const next = new Map(grid);
-      if (erase) {
-        if (!next.has(key)) return;
-        next.delete(key);
-      } else {
-        if (next.get(key) === selectedIdx) return;
-        next.set(key, selectedIdx);
-      }
-      commit(next, erase ? undefined : key);
-    },
-    [grid, selectedIdx, commit],
-  );
-
   const undo = (): void => {
     const prev = undoStack.current.pop();
     if (prev === undefined) return;
@@ -322,8 +306,7 @@ export default function App() {
             view={view}
             placed={placed}
             onViewChange={setView}
-            onPaint={paint}
-            onHover={(p) => setView((v) => ({ ...v, hover: p }))}
+            onCommit={commit}
             onActivity={onActivity}
           />
 
